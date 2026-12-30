@@ -30,18 +30,7 @@ jobs:
           set -e
           echo "Repository files:"
           ls -la
-
-          echo "Checking Swift files..."
-          find . -maxdepth 1 -name "*.swift" -print
-
-          SWIFT_COUNT=$(find . -maxdepth 1 -name "*.swift" | wc -l | tr -d ' ')
-
-          if [ "$SWIFT_COUNT" -eq 0 ]; then
-            echo "ERROR: No Swift files found in repository root."
-            exit 1
-          fi
-
-          echo "Found $SWIFT_COUNT Swift files."
+          find . -name "*.swift" -not -path '*/.*'
 
       - name: Install XcodeGen
         run: |
@@ -77,7 +66,11 @@ jobs:
               sources:
                 - path: .
                   includes:
-                    - "*.swift"
+                    - "**/*.swift"
+                  excludes:
+                    - ".github/**"
+                    - "build/**"
+                    - "DerivedData/**"
               settings:
                 base:
                   PRODUCT_NAME: JunoGPS
@@ -85,7 +78,8 @@ jobs:
                   CODE_SIGNING_ALLOWED: NO
                   CODE_SIGNING_REQUIRED: NO
                   CODE_SIGN_IDENTITY: ""
-                  ENABLE_PREVIEWS: YES
+                  ENABLE_PREVIEWS: NO
+                  SWIFT_OPTIMIZATION_LEVEL: "-O"
               info:
                 path: JunoGPS/Info.plist
                 properties:
@@ -102,7 +96,6 @@ jobs:
         run: |
           set -e
           test -d JunoGPS.xcodeproj
-
           xcodebuild -list -project JunoGPS.xcodeproj
 
       - name: Resolve Dependencies
@@ -132,7 +125,6 @@ jobs:
       - name: Verify Application
         run: |
           set -e
-
           APP_PATH="$RUNNER_TEMP/DerivedData/Build/Products/Release-iphoneos/JunoGPS.app"
 
           if [ ! -d "$APP_PATH" ]; then
@@ -147,26 +139,20 @@ jobs:
         shell: bash
         run: |
           set -e
-
           APP_PATH="$RUNNER_TEMP/DerivedData/Build/Products/Release-iphoneos/JunoGPS.app"
 
           mkdir -p "$RUNNER_TEMP/IPA/Payload"
-
           cp -R "$APP_PATH" "$RUNNER_TEMP/IPA/Payload/JunoGPS.app"
 
           cd "$RUNNER_TEMP/IPA"
-
           zip -r "$GITHUB_WORKSPACE/JunoGPS.ipa" Payload
-
           echo "IPA successfully packaged."
 
       - name: Verify IPA
         run: |
           set -e
-
           test -f JunoGPS.ipa
           unzip -t JunoGPS.ipa
-
           echo "IPA size:"
           du -h JunoGPS.ipa
 
