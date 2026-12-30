@@ -9,38 +9,65 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: juno-gps-ios-build
+  cancel-in-progress: false
+
 jobs:
   build:
     name: Build Juno GPS IPA
+
     runs-on: macos-15
     timeout-minutes: 45
 
     steps:
+      # 1. Checkout repository
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Select Xcode
-        run: |
-          sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
-          xcodebuild -version
-
-      - name: Verify Repository
+      # 2. Verify repository
+      - name: Verify Swift Files
         shell: bash
         run: |
-          set -e
-          echo "Repository files:"
-          ls -la
-          find . -name "*.swift" -not -path '*/.*'
+          set -euo pipefail
 
+          echo "Repository:"
+          pwd
+
+          echo "Swift source files:"
+          find . -maxdepth 1 -name "*.swift" -print
+
+          if ! find . -maxdepth 1 -name "*.swift" | grep -q .; then
+            echo "ERROR: No Swift source files found."
+            exit 1
+          fi
+
+          if [ ! -f "JunoGPSApp.swift" ]; then
+            echo "ERROR: JunoGPSApp.swift is missing."
+            exit 1
+          fi
+
+      # 3. Select Xcode
+      - name: Select Xcode
+        run: |
+          set -euo pipefail
+
+          xcodebuild -version
+          xcode-select -p
+
+      # 4. Install XcodeGen
       - name: Install XcodeGen
         run: |
+          set -euo pipefail
+
           brew install xcodegen
           xcodegen --version
 
+      # 5. Generate Xcode project
       - name: Generate Xcode Project
         shell: bash
         run: |
-          set -e
+          set -euo pipefail
 
           cat > project.yml <<'EOF'
           name: JunoGPS
@@ -48,67 +75,57 @@ jobs:
           options:
             deploymentTarget:
               iOS: "16.0"
-            bundleIdPrefix: com.junogps
+            createIntermediateGroups: true
 
           settings:
             base:
               SWIFT_VERSION: "5.0"
               IPHONEOS_DEPLOYMENT_TARGET: "16.0"
               TARGETED_DEVICE_FAMILY: "1,2"
-              PRODUCT_BUNDLE_IDENTIFIER: com.junogps.app
-              GENERATE_INFOPLIST_FILE: NO
-              SWIFT_EMIT_LOC_STRINGS: YES
+              GENERATE_INFOPLIST_FILE: YES
+              CODE_SIGNING_ALLOWED: NO
 
           targets:
             JunoGPS:
               type: application
               platform: iOS
+
               sources:
                 - path: .
                   includes:
-                    - "**/*.swift"
-                  excludes:
-                    - ".github/**"
-                    - "build/**"
-                    - "DerivedData/**"
+                    - "*.swift"
+
               settings:
                 base:
+                  PRODUCT_BUNDLE_IDENTIFIER: com.juno.gps
                   PRODUCT_NAME: JunoGPS
-                  INFOPLIST_FILE: JunoGPS/Info.plist
+                  INFOPLIST_KEY_CFBundleDisplayName: Juno GPS
+                  INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.navigation
+                  INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: Juno GPS uses your location to provide GPS navigation.
+                  INFOPLIST_KEY_NSLocationAlwaysAndWhenInUseUsageDescription: Juno GPS uses your location for GPS tracking.
+                  SWIFT_VERSION: "5.0"
+                  IPHONEOS_DEPLOYMENT_TARGET: "16.0"
+                  TARGETED_DEVICE_FAMILY: "1,2"
                   CODE_SIGNING_ALLOWED: NO
-                  CODE_SIGNING_REQUIRED: NO
-                  CODE_SIGN_IDENTITY: ""
-                  ENABLE_PREVIEWS: NO
-                  SWIFT_OPTIMIZATION_LEVEL: "-O"
-              info:
-                path: JunoGPS/Info.plist
-                properties:
-                  CFBundleDisplayName: Juno GPS
-                  LSApplicationCategoryType: public.app-category.navigation
-                  UILaunchScreen: {}
-                  NSLocationWhenInUseUsageDescription: Juno GPS uses your location to provide navigation and GPS features.
-                  NSLocationAlwaysAndWhenInUseUsageDescription: Juno GPS uses your location for background navigation.
           EOF
 
           xcodegen generate --spec project.yml
 
+          echo "Generated project:"
+          ls -la JunoGPS.xcodeproj
+
+      # 6. Verify generated project
       - name: Verify Xcode Project
         run: |
-          set -e
-          test -d JunoGPS.xcodeproj
+          set -euo pipefail
+
           xcodebuild -list -project JunoGPS.xcodeproj
 
-      - name: Resolve Dependencies
-        run: |
-          xcodebuild \
-            -resolvePackageDependencies \
-            -project JunoGPS.xcodeproj \
-            -scheme JunoGPS
-
-      - name: Build iOS Application
+      # 7. Build iOS application
+      - name: Build Juno GPS
         shell: bash
         run: |
-          set -e
+          set -euo pipefail
 
           xcodebuild \
             -project JunoGPS.xcodeproj \
@@ -116,50 +133,67 @@ jobs:
             -configuration Release \
             -sdk iphoneos \
             -destination 'generic/platform=iOS' \
-            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            -derivedDataPath build/DerivedData \
             CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY="" \
-            clean build
+            build
 
-      - name: Verify Application
+      # 8. Archive application
+      - name: Archive Juno GPS
+        shell: bash
         run: |
-          set -e
-          APP_PATH="$RUNNER_TEMP/DerivedData/Build/Products/Release-iphoneos/JunoGPS.app"
+          set -euo pipefail
 
-          if [ ! -d "$APP_PATH" ]; then
-            echo "ERROR: JunoGPS.app was not generated."
-            exit 1
-          fi
+          xcodebuild \
+            -project JunoGPS.xcodeproj \
+            -scheme JunoGPS \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -archivePath build/JunoGPS.xcarchive \
+            CODE_SIGNING_ALLOWED=NO \
+            archive
 
-          echo "Application successfully built."
-          ls -la "$APP_PATH"
-
+      # 9. Create unsigned IPA
       - name: Package IPA
         shell: bash
         run: |
-          set -e
-          APP_PATH="$RUNNER_TEMP/DerivedData/Build/Products/Release-iphoneos/JunoGPS.app"
+          set -euo pipefail
 
-          mkdir -p "$RUNNER_TEMP/IPA/Payload"
-          cp -R "$APP_PATH" "$RUNNER_TEMP/IPA/Payload/JunoGPS.app"
+          APP_PATH="build/JunoGPS.xcarchive/Products/Applications/JunoGPS.app"
 
-          cd "$RUNNER_TEMP/IPA"
-          zip -r "$GITHUB_WORKSPACE/JunoGPS.ipa" Payload
-          echo "IPA successfully packaged."
+          if [ ! -d "$APP_PATH" ]; then
+            echo "ERROR: Application archive not found."
+            exit 1
+          fi
 
+          mkdir -p build/Payload
+
+          cp -R "$APP_PATH" build/Payload/
+
+          cd build
+
+          /usr/bin/zip -r -q JunoGPS.ipa Payload
+
+          echo "IPA successfully created."
+
+          ls -lh JunoGPS.ipa
+
+      # 10. Verify IPA
       - name: Verify IPA
         run: |
-          set -e
-          test -f JunoGPS.ipa
-          unzip -t JunoGPS.ipa
-          echo "IPA size:"
-          du -h JunoGPS.ipa
+          set -euo pipefail
 
+          test -f build/JunoGPS.ipa
+
+          unzip -t build/JunoGPS.ipa
+
+          echo "IPA verification successful."
+
+      # 11. Upload IPA
       - name: Upload IPA Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: JunoGPS-IPA
-          path: JunoGPS.ipa
+          name: JunoGPS-iOS-IPA
+          path: build/JunoGPS.ipa
           if-no-files-found: error
           retention-days: 14
