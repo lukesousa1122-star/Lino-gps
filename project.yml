@@ -1,0 +1,48 @@
+name: JunoGPS
+
+options:
+  bundleIdPrefix: com.juno
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+    TARGETED_DEVICE_FAMILY: "1"
+    GENERATE_INFOPLIST_FILE: YES
+    INFOPLIST_KEY_CFBundleDisplayName: Juno GPS
+    INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: "Juno GPS uses your location to display your position on the map."
+    INFOPLIST_KEY_NSLocationAlwaysAndWhenInUseUsageDescription: "Juno GPS uses location access for supported background features."
+    INFOPLIST_KEY_UIUserInterfaceStyle: Dark
+
+targets:
+  JunoGPS:
+    type: application
+    platform: iOS
+
+    sources:
+      - path: JunoGPS
+        createIntermediateGroups: true
+
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.juno.gps
+        PRODUCT_NAME: JunoGPS
+        INFOPLIST_KEY_CFBundleDisplayName: Juno GPS
+        CODE_SIGN_STYLE: Automatic
+
+    dependencies: []
+
+schemes:
+  JunoGPS:
+    build:
+      targets:
+        JunoGPS: all
+
+    run:
+      config: Debug
+
+    archive:
+      config: Release
