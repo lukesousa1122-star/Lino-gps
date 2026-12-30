@@ -59,6 +59,7 @@ jobs:
           options:
             deploymentTarget:
               iOS: "16.0"
+            bundleIdPrefix: com.junogps
 
           settings:
             base:
@@ -66,9 +67,7 @@ jobs:
               IPHONEOS_DEPLOYMENT_TARGET: "16.0"
               TARGETED_DEVICE_FAMILY: "1,2"
               PRODUCT_BUNDLE_IDENTIFIER: com.junogps.app
-              GENERATE_INFOPLIST_FILE: YES
-              INFOPLIST_KEY_CFBundleDisplayName: Juno GPS
-              INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.navigation
+              GENERATE_INFOPLIST_FILE: NO
               SWIFT_EMIT_LOC_STRINGS: YES
 
           targets:
@@ -82,11 +81,16 @@ jobs:
               settings:
                 base:
                   PRODUCT_NAME: JunoGPS
+                  INFOPLIST_FILE: JunoGPS/Info.plist
                   CODE_SIGNING_ALLOWED: NO
                   CODE_SIGNING_REQUIRED: NO
+                  CODE_SIGN_IDENTITY: ""
                   ENABLE_PREVIEWS: YES
               info:
+                path: JunoGPS/Info.plist
                 properties:
+                  CFBundleDisplayName: Juno GPS
+                  LSApplicationCategoryType: public.app-category.navigation
                   UILaunchScreen: {}
                   NSLocationWhenInUseUsageDescription: Juno GPS uses your location to provide navigation and GPS features.
                   NSLocationAlwaysAndWhenInUseUsageDescription: Juno GPS uses your location for background navigation.
