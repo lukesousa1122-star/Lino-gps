@@ -1,33 +1,50 @@
-name: JunoGPS
+name: Juno GPS iOS Build
 
-options:
-  bundleIdPrefix: com.juno
-  deploymentTarget:
-    iOS: "16.0"
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
 
-targets:
-  JunoGPS:
-    type: application
-    platform: iOS
-    sources:
-      - path: .
-        excludes:
-          - "*.yml"
-          - "*.md"
-          - "*.json"
-          - ".github"
-          - "Tests"
-          - "build"
-          - "DerivedData"
-    settings:
-      base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.juno.gps
-        PRODUCT_NAME: JunoGPS
-        SWIFT_VERSION: "5.0"
-        TARGETED_DEVICE_FAMILY: "1,2"
-        GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
-        INFOPLIST_KEY_UILaunchScreen_Generation: YES
-        INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: "Juno GPS uses your location to provide GPS features."
-        INFOPLIST_KEY_NSLocationAlwaysAndWhenInUseUsageDescription: "Juno GPS uses your location for background location features."
-        CODE_SIGNING_ALLOWED: NO
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode Project
+        run: xcodegen generate
+
+      - name: Build App
+        run: |
+          xcodebuild \
+            -project JunoGPS.xcodeproj \
+            -scheme JunoGPS \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Package IPA
+        run: |
+          mkdir -p IPA/Payload
+          cp -R build/Build/Products/Release-iphoneos/JunoGPS.app IPA/Payload/
+          cd IPA
+          zip -r ../JunoGPS.ipa Payload
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: JunoGPS-IPA
+          path: JunoGPS.ipa
