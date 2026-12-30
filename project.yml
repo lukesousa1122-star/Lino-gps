@@ -1,0 +1,36 @@
+name: JunoGPS
+
+options:
+  bundleIdPrefix: com.juno
+  deploymentTarget:
+    iOS: "16.0"
+
+targets:
+  JunoGPS:
+    type: application
+    platform: iOS
+
+    sources:
+      - path: .
+        excludes:
+          - "*.xcodeproj"
+          - "*.xcworkspace"
+          - "build"
+          - "Payload"
+          - "JunoGPS_Output"
+          - ".github"
+          - "AdvancedFeatureTests.swift"
+          - "CoordinateCodecTests.swift"
+
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.juno.gps
+        PRODUCT_NAME: JunoGPS
+        SWIFT_VERSION: "5.0"
+        IPHONEOS_DEPLOYMENT_TARGET: "16.0"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Juno GPS
+        INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: Juno GPS needs your location to display your position.
+        INFOPLIST_KEY_NSLocationAlwaysAndWhenInUseUsageDescription: Juno GPS needs location access for location features.
+        CODE_SIGNING_ALLOWED: NO
