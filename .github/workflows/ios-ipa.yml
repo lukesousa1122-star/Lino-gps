@@ -18,17 +18,39 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Verify Project Structure
+      - name: Locate Project Files
         run: |
-          test -f project.yml
-          test -d JunoGPS
-          test -d Tests
+          echo "Repository contents:"
+          ls -la
+
+          PROJECT_FILE=$(find . -name "project.yml" -not -path "*/.git/*" | head -n 1)
+
+          if [ -z "$PROJECT_FILE" ]; then
+            echo "ERROR: project.yml not found."
+            find . -maxdepth 4 -type f
+            exit 1
+          fi
+
+          PROJECT_DIR=$(dirname "$PROJECT_FILE")
+
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+
+          echo "Found project: $PROJECT_FILE"
+
+          cd "$PROJECT_DIR"
+
+          test -d JunoGPS || {
+            echo "ERROR: JunoGPS source directory missing."
+            exit 1
+          }
 
       - name: Install XcodeGen
         run: brew install xcodegen
 
       - name: Generate Xcode Project
-        run: xcodegen generate --spec project.yml
+        run: |
+          cd "$PROJECT_DIR"
+          xcodegen generate --spec project.yml
 
       - name: Display Xcode Version
         run: |
@@ -36,22 +58,25 @@ jobs:
           xcodegen --version
 
       - name: List Available Schemes
-        run: xcodebuild -list -project JunoGPS.xcodeproj
+        run: |
+          xcodebuild -list \
+            -project "$PROJECT_DIR/JunoGPS.xcodeproj"
 
       - name: Build Juno GPS
         run: |
           xcodebuild \
-            -project JunoGPS.xcodeproj \
+            -project "$PROJECT_DIR/JunoGPS.xcodeproj" \
             -scheme JunoGPS \
             -configuration Release \
             -destination 'generic/platform=iOS' \
-            -derivedDataPath build/DerivedData \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
             CODE_SIGNING_ALLOWED=NO \
             build
 
       - name: Upload Build Products
         uses: actions/upload-artifact@v4
         with:
-          name: Juno-GPS-Unsigned-Build
-          path: build/DerivedData/Build/Products/Release-iphoneos/
+          name: Juno-GPS-Build
+          path: ${{ runner.temp }}/DerivedData/Build/Products/Release-iphoneos/
           retention-days: 14
+          if-no-files-found: error
