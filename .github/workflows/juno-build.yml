@@ -1,62 +1,58 @@
 
-name: Juno GPS iOS IPA Builder
+name: Juno GPS IPA Builder
 
 on:
   workflow_dispatch:
 
 permissions:
   contents: read
-  actions: read
 
 jobs:
   build:
     runs-on: macos-15
 
     steps:
-      - name: Checkout repository
+      - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Select Xcode
+      - name: Setup Xcode
         run: |
-          sudo xcode-select -s /Applications/Xcode.app
           xcodebuild -version
+          xcode-select -p
 
       - name: Install XcodeGen
-        run: |
-          brew install xcodegen
+        run: brew install xcodegen
 
-      - name: Validate project files
+      - name: Check project
         run: |
-          echo "Repository contents:"
+          echo "Repository files:"
           find . -maxdepth 4 -type f | sort | head -300
 
           if [ ! -f project.yml ]; then
-            echo "ERROR: project.yml is missing."
+            echo "Missing project.yml"
             exit 1
           fi
 
-      - name: Generate Xcode project
-        run: |
-          xcodegen generate --spec project.yml
+      - name: Generate project
+        run: xcodegen generate --spec project.yml
 
-      - name: Discover build scheme
+      - name: Find scheme
         id: scheme
         run: |
-          SCHEMES=$(xcodebuild -list -json)
-          echo "$SCHEMES"
+          xcodebuild -list -json > schemes.json
 
           SCHEME=$(python3 -c '
-          import json,sys
-          d=json.load(sys.stdin)
-          schemes=d.get("project",{}).get("schemes",[])
+          import json
+          d=json.load(open("schemes.json"))
+          schemes=d["project"]["schemes"]
           if not schemes:
-              raise SystemExit("No Xcode schemes found")
+              raise SystemExit("No schemes found")
           print(schemes[0])
-          ' <<< "$SCHEMES")
+          ')
 
           echo "scheme=$SCHEME" >> "$GITHUB_OUTPUT"
 
-      - name: Build unsigned iOS application
+      - name: Compile iOS app
         run: |
           set -o pipefail
 
@@ -71,34 +67,31 @@ jobs:
             CODE_SIGN_IDENTITY="" \
             build 2>&1 | tee build.log
 
-      - name: Package unsigned IPA
+      - name: Package IPA
         run: |
-          APP_PATH=$(find build/Build/Products/Release-iphoneos \
+          APP=$(find build/Build/Products/Release-iphoneos \
             -maxdepth 1 -name '*.app' -print -quit)
 
-          if [ -z "$APP_PATH" ]; then
-            echo "No .app bundle found."
+          if [ -z "$APP" ]; then
+            echo "Application bundle not found"
             exit 1
           fi
 
-          mkdir -p Payload
-          cp -R "$APP_PATH" Payload/
-
+          mkdir Payload
+          cp -R "$APP" Payload/
           zip -r Juno.ipa Payload
 
-      - name: Upload IPA artifact
+      - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
           name: JunoGPS-IPA
           path: Juno.ipa
           if-no-files-found: error
-          retention-days: 7
 
       - name: Upload build log
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: JunoGPS-Build-Logs
-          path: |
-            build.log
+          name: JunoGPS-Logs
+          path: build.log
           if-no-files-found: ignore
