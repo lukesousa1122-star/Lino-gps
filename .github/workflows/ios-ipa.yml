@@ -1,148 +1,33 @@
-name: Juno GPS iOS Builder
+name: JunoGPS
 
-on:
-  workflow_dispatch:
-  push:
-    branches:
-      - main
+options:
+  bundleIdPrefix: com.juno
+  deploymentTarget:
+    iOS: "16.0"
 
-permissions:
-  contents: read
-
-concurrency:
-  group: juno-gps-build
-  cancel-in-progress: false
-
-jobs:
-  build:
-    name: Build Juno GPS
-    runs-on: macos-latest
-    timeout-minutes: 60
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Inspect Repository
-        shell: bash
-        run: |
-          set -e
-          echo "Repository structure:"
-          find . -maxdepth 3 -type f | sort | head -300
-
-          echo "Searching for Swift sources..."
-          find . -name "*.swift" \
-            -not -path "*/.git/*" \
-            -not -path "*/Pods/*"
-
-      - name: Select Xcode
-        run: |
-          xcodebuild -version
-          xcode-select -p
-
-      - name: Install XcodeGen
-        run: |
-          brew install xcodegen
-          xcodegen --version
-
-      - name: Locate Project Configuration
-        shell: bash
-        run: |
-          set -e
-
-          SPEC=$(find . -name project.yml \
-            -not -path "*/.git/*" | head -1)
-
-          if [ -z "$SPEC" ]; then
-            echo "ERROR: project.yml not found."
-            exit 1
-          fi
-
-          DIR=$(dirname "$SPEC")
-          echo "PROJECT_DIR=$DIR" >> "$GITHUB_ENV"
-
-          echo "Found project in $DIR"
-
-      - name: Generate Xcode Project
-        shell: bash
-        run: |
-          set -e
-          cd "$PROJECT_DIR"
-          xcodegen generate --spec project.yml
-
-      - name: Detect Scheme
-        shell: bash
-        run: |
-          set -e
-
-          cd "$PROJECT_DIR"
-
-          xcodebuild -list -project JunoGPS.xcodeproj
-
-      - name: Build Juno GPS
-        shell: bash
-        run: |
-          set -o pipefail
-
-          cd "$PROJECT_DIR"
-
-          xcodebuild \
-            -project JunoGPS.xcodeproj \
-            -scheme JunoGPS \
-            -configuration Release \
-            -sdk iphoneos \
-            -destination 'generic/platform=iOS' \
-            -derivedDataPath "$RUNNER_TEMP/JunoBuild" \
-            CODE_SIGNING_ALLOWED=NO \
-            build 2>&1 | tee "$RUNNER_TEMP/build.log"
-
-      - name: Display Build Errors
-        if: always()
-        run: |
-          echo "========== BUILD ERRORS =========="
-          if [ -f "$RUNNER_TEMP/build.log" ]; then
-            grep -n -E \
-              "error:|fatal error:|BUILD FAILED" \
-              "$RUNNER_TEMP/build.log" || true
-          fi
-
-      - name: Package IPA
-        if: success()
-        shell: bash
-        run: |
-          set -e
-
-          APP="$RUNNER_TEMP/JunoBuild/Build/Products/Release-iphoneos/JunoGPS.app"
-
-          if [ ! -d "$APP" ]; then
-            echo "Application bundle not found."
-            exit 1
-          fi
-
-          mkdir -p "$RUNNER_TEMP/IPA/Payload"
-
-          cp -R "$APP" "$RUNNER_TEMP/IPA/Payload/"
-
-          cd "$RUNNER_TEMP/IPA"
-
-          zip -r "$GITHUB_WORKSPACE/JunoGPS.ipa" Payload
-
-          test -s "$GITHUB_WORKSPACE/JunoGPS.ipa"
-
-      - name: Upload IPA
-        if: success()
-        uses: actions/upload-artifact@v4
-        with:
-          name: JunoGPS-Unsigned-IPA
-          path: JunoGPS.ipa
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Upload Diagnostic Logs
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: JunoGPS-Build-Logs
-          path: ${{ runner.temp }}/build.log
-          if-no-files-found: ignore
-          retention-days: 7
+targets:
+  JunoGPS:
+    type: application
+    platform: iOS
+    sources:
+      - path: .
+        excludes:
+          - "*.yml"
+          - "*.md"
+          - "*.json"
+          - ".github"
+          - "Tests"
+          - "build"
+          - "DerivedData"
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.juno.gps
+        PRODUCT_NAME: JunoGPS
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: "Juno GPS uses your location to provide GPS features."
+        INFOPLIST_KEY_NSLocationAlwaysAndWhenInUseUsageDescription: "Juno GPS uses your location for background location features."
+        CODE_SIGNING_ALLOWED: NO
